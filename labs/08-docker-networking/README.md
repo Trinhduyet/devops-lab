@@ -2,7 +2,7 @@
 
 ## Mục tiêu và trạng thái
 
-Quan sát bridge, veth, embedded DNS, NAT và port publishing. Lab đang **BLOCKED / NOT TESTED** vì Docker Engine chưa được cài. Cài runtime cần `host-change` gate và approval; chỉ một bài tập mở ingress Internet mới cần `public-services`. Không cấu hình host networking/firewall trong lab.
+Quan sát bridge, veth, embedded DNS, NAT và port publishing. Docker Engine và Lab 07 đã PASS ngày 2026-11-23; Lab 08 vẫn **NOT STARTED**. Lệnh SSH refresh ngày 2026-12-03 không tới được host từ execution environment này (DNS/network path lỗi trước khi chạy remote command); người dùng xác nhận SSH hoạt động từ máy của họ. Runtime hiện tại vì vậy chưa được refresh. Không có Lab 08 object nào được tạo.
 
 ## Lý thuyết
 
@@ -19,23 +19,43 @@ Quan sát bridge, veth, embedded DNS, NAT và port publishing. Lab đang **BLOCK
                                       network namespace
 ```
 
-## Điều kiện và commands
+## Preflight chỉ đọc
 
-Đọc [Lab 07](../07-docker-engine/README.md), skill container runtime và firewall runbook. Chỉ chạy sau Docker gate. Dùng image từ Lab 10 đã được pin tag/digest; bounded API workload limits: 192 MiB RAM, 0.50 CPU, 64 PIDs, thời lượng tối đa 10 phút.
+Đọc [Lab 07](../07-docker-engine/README.md), skill container runtime, [resource budget](../../docs/resource-budget.md) và firewall runbook. Trước khi thay đổi, refresh `host-change`, key-only SSH, hai management sessions độc lập, rescue-console access và resource gates. Ghi baseline Docker networks/containers, listeners và Docker-managed firewall summaries vào local-only evidence; không commit raw addresses/rules.
 
 ```bash
 docker network ls
 docker network inspect bridge
+docker ps --format '{{.Names}} {{.Ports}}'
 docker compose -f applications/dotnet-sample-api/compose.yaml config
-docker compose -f applications/dotnet-sample-api/compose.yaml up --build --detach
-container_id="$(docker compose -f applications/dotnet-sample-api/compose.yaml ps -q sample-api)"
+ss -lnt
+```
+
+## Change set cần phê duyệt trước khi chạy
+
+`docker compose up` không chỉ khởi chạy process: Compose tạo user-defined bridge/default network, veth endpoints và Docker-managed packet-filter/NAT state. Port publish vẫn làm thay đổi host network path dù chỉ bind `127.0.0.1`. Cần approval riêng cho đúng change set bên dưới; cài Docker trước đây không tự cấp quyền cho Lab 08. `public-services` không cần nếu binding và kiểm tra chỉ ở loopback.
+
+- Project: `devops-lab-lab08`.
+- Compose: [sample API](../../applications/dotnet-sample-api/compose.yaml), bind `127.0.0.1:8080:8080`, không volume, không restart.
+- Container limits: 192 MiB RAM, 0.50 CPU, 64 PIDs; read-only root, drop all capabilities, `no-new-privileges`.
+- Thời lượng tối đa: 10 phút; trước khi `up`, arm và verify một systemd cleanup timer chỉ chạy `docker compose ... down --remove-orphans` cho project này.
+- Không đổi SSH/UFW/provider firewall/routing, không mở public ports, không xóa volumes hoặc Docker data khác.
+- `scripts/run-remote.ps1` hiện mới upload shell scripts, chưa upload API build context. Cần bổ sung đường staging tạm có kiểm tra và cleanup chính xác trước khi có thể chạy Compose trên VPS.
+
+Sau approval, xác nhận không có port conflict rồi chạy bằng đúng Compose project name. Compose `build` chạy trên host Docker và phần build không bị giới hạn bởi `mem_limit` của container; nếu resource gate không đủ headroom thì dừng và dùng GitHub-hosted build evidence thay vì build trên VPS.
+
+```bash
+docker compose -p devops-lab-lab08 -f applications/dotnet-sample-api/compose.yaml up --build --detach
+container_id="$(docker compose -p devops-lab-lab08 -f applications/dotnet-sample-api/compose.yaml ps -q sample-api)"
 test -n "$container_id"
 docker inspect --format '{{json .NetworkSettings.Networks}}' "$container_id"
 docker port "$container_id"
 sudo ss -lnt
+curl --fail --silent --show-error http://127.0.0.1:8080/health/live
+curl --fail --silent --show-error http://127.0.0.1:8080/health/ready
 ```
 
-Compose host binding dự kiến chỉ là `127.0.0.1:8080`; xác minh bằng `docker compose ps`, `docker port`, `docker inspect` và `ss`. Sau đó chạy API smoke test từ VPS loopback và từ Windows qua SSH tunnel. Không thử Internet/public access.
+Các lệnh trên là kế hoạch, chưa thực thi. Khi được duyệt, dùng cùng `-p devops-lab-lab08` cho toàn bộ `compose ps`, `inspect` và cleanup. Xác minh host binding bằng `docker compose ps`, `docker port`, `docker inspect` và `ss`; sau đó smoke test qua SSH tunnel. Không thử Internet/public access.
 
 ## Hands-on và expected output
 
@@ -45,7 +65,7 @@ Compose host binding dự kiến chỉ là `127.0.0.1:8080`; xác minh bằng `d
 4. Tạo SSH tunnel `ssh -N -L 8080:127.0.0.1:8080 devops-lab` trong terminal riêng, gọi smoke test từ local, rồi đóng tunnel.
 5. So sánh app reachability local loopback với không có public listener.
 
-Actual runtime result: **NOT TESTED**; chưa có network/container nào được tạo.
+Actual runtime result: **NOT TESTED**; chưa có network/container nào được tạo. Docker image build trên VPS cũng chưa được thử; Compose runtime limits không giới hạn bộ nhớ/CPU dùng trong giai đoạn build.
 
 ## Troubleshooting
 
@@ -57,9 +77,10 @@ Actual runtime result: **NOT TESTED**; chưa có network/container nào được
 ## Security, rollback, cleanup
 
 - Không `--network host`; không publish IPv4/IPv6 public port; không mở provider port.
-- Cleanup bằng `docker compose down --remove-orphans` đúng project. Không dùng `down -v` trừ khi đã xác nhận volume thuộc lab và không chứa dữ liệu; lab này không cần volume.
+- Trước khi `up`, lưu baseline sanitized và arm cleanup timer cho đúng project. Docker bridge/packet-filter effects là host network state; không coi `compose down` là rollback toàn bộ firewall/sysctl state.
+- Cleanup bằng `docker compose -p devops-lab-lab08 -f applications/dotnet-sample-api/compose.yaml down --remove-orphans` đúng project. Không dùng `down -v`; lab này không cần volume.
 - Xác minh không còn app container, network mới, listener hoặc SSH tunnel process.
-- Backup không áp dụng vì lab chỉ tạo network/container tạm và không sửa host network config; rollback là dừng đúng Compose project và tunnel.
+- Chỉ dừng cleanup timer sau khi container/network/listener đã biến mất, SSH mới vẫn hoạt động và Docker-managed network state đã được xem lại. Không restore raw host firewall snapshots.
 
 ## Interview Q&A
 
@@ -71,6 +92,6 @@ Actual runtime result: **NOT TESTED**; chưa có network/container nào được
 
 ## Verification và cleanup record
 
-- VPS Docker networking: **BLOCKED / NOT TESTED**.
-- Cleanup: **NOT APPLICABLE**, chưa tạo object nào.
+- VPS Docker networking: **NOT STARTED — fresh preflight and scoped network-change approval pending**.
+- Cleanup: **NOT APPLICABLE**, chưa tạo object nào; không có remote command chạy ngày 2026-12-03.
 - Official reference: [Docker networking](https://docs.docker.com/engine/network/), [packet filtering/firewalls](https://docs.docker.com/engine/network/packet-filtering-firewalls/).
