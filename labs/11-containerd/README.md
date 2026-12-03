@@ -2,7 +2,7 @@
 
 ## Mục tiêu và trạng thái
 
-Phân biệt Docker Engine, containerd, CRI, OCI image và `runc`; đọc containerd namespaces, plugins và snapshots. Lab này chưa chạy. Docker Engine cũng chưa được cài trên VPS; không cài package standalone containerd song song hoặc cấu hình kubelet trong lab này.
+Phân biệt Docker Engine, containerd, CRI, OCI image và `runc`; đọc containerd namespaces, plugins và snapshots. Docker Engine và package `containerd.io` (containerd `2.4.2`) đã được cài trong Lab 07; dedicated Lab 11 inspection vẫn **NOT STARTED**. Runtime snapshot cuối là 2026-11-23 và cần refresh trước khi chạy. Không cài package standalone containerd song song hoặc cấu hình kubelet trong lab này.
 
 ## Lý thuyết
 
@@ -10,6 +10,7 @@ Phân biệt Docker Engine, containerd, CRI, OCI image và `runc`; đọc contai
 - containerd namespaces như `moby` phân tách metadata; chúng không phải Linux network/PID namespaces và không tạo security boundary mạnh giữa người dùng có quyền socket.
 - Kubernetes dùng CRI gRPC interface. `ctr` là công cụ debug containerd, còn `crictl` nói chuyện với CRI plugin; hai CLI không thể thay thế nhau.
 - Docker đóng gói `containerd.io`; cấu hình/plugin CRI ở package đó phải được inspect trước khi kết luận Kubernetes có thể dùng trực tiếp.
+- Kubernetes upstream lưu ý package containerd có thể disable CRI plugin mặc định. Đọc `disabled_plugins` và trạng thái plugin từ runtime thật; nếu CRI bị disable, coi việc sửa config/restart là change riêng cần backup, rollback và approval. Không dùng `ctr` để kết luận kubelet có CRI.
 - OCI image layers và snapshots ánh xạ image content sang filesystem; `runc` dùng kernel namespaces, cgroups, capabilities và seccomp.
 
 ## Architecture
@@ -21,7 +22,7 @@ Kubernetes kubelet -> CRI gRPC -> CRI plugin -> containerd -> OCI runtime
 
 ## Điều kiện và commands
 
-Chỉ sau Lab 07–10 cleanup, package/runtime versions đã xác minh và memory/disk gates fresh. Containerd sẽ đến từ Docker `containerd.io`; không cài distro `containerd` hoặc package thứ hai.
+Chạy phần inspect chỉ đọc sau khi SSH hoạt động và versions/services được refresh. Không cần cài package mới. `ctr` commands dưới đây chỉ liệt kê Docker-owned metadata; không xóa snapshots/content hoặc chạy workload. `crictl info` chỉ khi CRI endpoint/plugin được quan sát. Cấu hình Kubernetes là phase riêng, không thuộc Lab 11.
 
 ```bash
 systemctl show docker containerd --property=LoadState,ActiveState,MemoryCurrent
@@ -44,7 +45,7 @@ sudo ss -lx | grep -E 'containerd|docker'
 4. Xem plugin types/status; ghi riêng `io.containerd.grpc.v1.cri` availability; không suy ra kubelet readiness từ `ctr`.
 5. Cleanup Docker workload trước inspect; không xóa snapshots/content manually.
 
-Actual VPS result: **NOT TESTED**; package/service chưa có.
+Actual VPS result: **NOT TESTED**; package/service đã có theo Lab 07 evidence, nhưng không có Lab 11 inspection output trực tiếp.
 
 ## Troubleshooting
 
@@ -67,6 +68,6 @@ Lab chỉ đọc Docker-owned resources sau khi app lab đã cleanup. Không sta
 
 ## Verification và cleanup record
 
-- containerd runtime inspection: **NOT TESTED**.
-- Cleanup: không có artifacts/runtime changes.
-- References: [containerd documentation](https://containerd.io/docs/), [CRI](https://kubernetes.io/docs/concepts/containers/cri/), [OCI Runtime Specification](https://github.com/opencontainers/runtime-spec).
+- containerd runtime inspection: **NOT TESTED**; không được kết luận CRI plugin/Kubernetes readiness từ package version.
+- Cleanup: phần read-only không tạo artifacts/runtime changes.
+- References: [containerd documentation](https://containerd.io/docs/), [Kubernetes container runtimes](https://kubernetes.io/docs/setup/production-environment/container-runtimes/), [CRI](https://kubernetes.io/docs/concepts/containers/cri/), [OCI Runtime Specification](https://github.com/opencontainers/runtime-spec).

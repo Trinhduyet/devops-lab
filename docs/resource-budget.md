@@ -15,6 +15,10 @@ Không dùng thông số gói VPS trên trang bán hàng thay cho dữ liệu ru
 
 Nguồn: [Kubernetes kubeadm requirements](https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/install-kubeadm/), [RKE2 requirements](https://docs.rke2.io/install/requirements), [Rancher v2.14 requirements](https://ranchermanager.docs.rancher.com/v2.14/getting-started/installation-and-upgrade/installation-requirements/).
 
+Tại lần đánh giá ngày 2026-12-03, upstream release page liệt kê Kubernetes `1.37.3` (2026-11-25) là release mới nhất: [Kubernetes releases](https://kubernetes.io/releases/). Đây chỉ là version candidate, chưa pin package. Trước khi cài phải kiểm tra version skew policy và đúng `pkgs.k8s.io` minor repository, rồi xác nhận transaction bằng `apt-cache policy`/`apt-get -s` ngay trên host.
+
+Containerd `2.x` dùng config version `3`; hướng dẫn CRI chính thức khuyến nghị `SystemdCgroup=true` cho runc và driver `systemd` ở kubelet trên host systemd: [containerd CRI config](https://github.com/containerd/containerd/blob/main/docs/cri/config.md). Config hiện tại của VPS chưa được đọc lại trong lần này. Không sửa `/etc/containerd/config.toml` hoặc restart runtime trước khi backup, kiểm tra CRI plugin và có approval cho đúng change set.
+
 Ubuntu 24.04 xuất hiện trong [Rancher Manager v2.14.3 support matrix](https://www.suse.com/suse-rancher/support-matrix/all-supported-versions/rancher-v2-14-3/) cho các cấu hình RKE2 được liệt kê. Đây là xác nhận OS ở mức matrix; phiên bản Kubernetes/RKE2 cụ thể vẫn phải được pin theo compatibility matrix tại ngày triển khai.
 
 ## Tạm phân loại sau khi có output

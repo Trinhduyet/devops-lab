@@ -2,7 +2,7 @@
 
 ## Mục tiêu và trạng thái
 
-Học image layers, OverlayFS, writable container layer, bind mounts và named volumes; quan sát disk usage và cleanup đúng object. Lab đang **BLOCKED / NOT TESTED** vì Docker Engine chưa cài. Không sửa partition/mount host và không chạy prune.
+Học image layers, OverlayFS, writable container layer, bind mounts và named volumes; quan sát disk usage và cleanup đúng object. Docker Engine đã được cài trong Lab 07; Lab 09 vẫn **NOT STARTED**. Lần xác minh host cuối là 2026-11-23; chưa có disk/containerd snapshot mới trong execution environment hiện tại. Không sửa partition/mount host và không chạy prune.
 
 ## Lý thuyết
 
@@ -22,7 +22,7 @@ bind mount -> chosen host path -> direct host/container shared files
 
 ## Điều kiện và commands
 
-Chỉ chạy sau Lab 07 gate và khi `df -h`, inode usage, `docker system df` có đủ headroom. Chọn giới hạn data tối đa 1 MiB và tổng thời lượng 2 phút. Image test phải được resolve thành tag + digest từ nguồn chính thức trong lần thực thi; không dùng `latest`. Chọn image tối giản đã xác minh có `sh` và `cat`.
+Chỉ chạy sau read-only refresh của disk/inode usage và `docker system df`; last host snapshot cũ hơn 10 ngày thì không đủ làm resource gate. Chọn giới hạn data tối đa 1 MiB và tổng thời lượng 2 phút. Image test phải được resolve thành tag + digest từ nguồn chính thức trong lần thực thi; không dùng `latest`. Chọn image tối giản đã xác minh có `sh` và `cat`.
 
 ```bash
 docker image inspect <approved-image>@sha256:<verified-digest>
@@ -43,10 +43,10 @@ Lần đầu chứng minh file còn sau khi container kết thúc; lần sau đ�
 ## Hands-on và expected output
 
 1. So sánh `docker image inspect` size/digest với `docker history` layer sizes.
-2. Tạo duy nhất volume `devops-lab-storage`; kiểm tra `Mountpoint` không xuất bản.
+2. Chỉ tạo volume `devops-lab-storage` nếu `docker volume inspect` xác nhận tên chưa tồn tại; nếu đã có thì dừng, không tái sử dụng hay xóa. Kiểm tra `Mountpoint` không xuất bản.
 3. Ghi marker nhỏ, container đầu exit 0; container thứ hai in `lab-data`.
 4. So sánh `docker system df -v` trước/sau; disk growth phải nhỏ và giải thích được.
-5. Xóa đúng named volume sau khi xác minh thuộc lab.
+5. Xóa đúng named volume do lần chạy này tạo ra, sau khi xác minh không còn container nào gắn volume đó. Đây là thao tác xóa storage object; không xóa object không do lab tạo.
 
 Runtime evidence: **NOT TESTED**.
 

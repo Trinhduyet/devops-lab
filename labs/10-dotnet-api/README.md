@@ -2,7 +2,7 @@
 
 ## Mục tiêu và trạng thái
 
-Tạo API ít phụ thuộc để luyện multi-stage build, non-root image, health probes, resource limits, logs, localhost-only publish và SSH tunnel. Source build và Windows/local HTTP smoke đã chạy PASS. Docker container integration chạy trên GitHub-hosted runner; VPS Compose deployment cần host-change gate và approval cài runtime. `public-services` chỉ áp dụng nếu expose dịch vụ Internet. VPS container runtime **NOT TESTED**.
+Tạo API ít phụ thuộc để luyện multi-stage build, non-root image, health probes, resource limits, logs, localhost-only publish và SSH tunnel. Source build và Windows/local HTTP smoke đã chạy PASS. Docker Engine đã cài trong Lab 07, nhưng VPS Compose deployment **NOT TESTED**; trạng thái host hiện tại chưa refresh được từ execution environment. `public-services` chỉ áp dụng nếu expose dịch vụ Internet. GitHub-hosted container integration là evidence của runner, không phải VPS.
 
 Source: [`applications/dotnet-sample-api`](../../applications/dotnet-sample-api/README.md).
 
@@ -48,6 +48,8 @@ docker compose -f .\applications\dotnet-sample-api\compose.yaml down --remove-or
 
 VPS access chỉ bằng `ssh -N -L 8080:127.0.0.1:8080 devops-lab`; không mở public app port.
 
+Compose tạo project bridge và Docker-managed packet-filter/NAT state; loopback-only publish vẫn là thay đổi host network. Trước khi chạy trên VPS cần fresh resource/recovery preflight, backup/baseline và explicit approval cho đúng project/port/resource limits. Không cần `public-services` nếu listener được xác minh chỉ trên `127.0.0.1`.
+
 ## Runtime results hiện có
 
 | Scope | Result |
@@ -58,7 +60,7 @@ VPS access chỉ bằng `ssh -N -L 8080:127.0.0.1:8080 devops-lab`; không mở 
 | Linux CI smoke/shutdown | PASS, hosted run 45109563671 |
 | Compose YAML parse | PASS (`docker compose ... config --quiet`) |
 | Docker image/container local | NOT TESTED; local Docker daemon không khả dụng; hosted container integration PASS ở run 45109563671 |
-| VPS deployment | BLOCKED pending explicit Docker installation approval and post-install verification; public-exposure gate is separate |
+| VPS deployment | NOT TESTED; Docker is installed, but fresh host state, project staging, and explicit localhost-network change approval are still required; public-exposure gate is separate |
 | Test process cleanup | PASS; exact listener process dừng và test port đóng |
 
 ## Troubleshooting
@@ -73,7 +75,7 @@ VPS access chỉ bằng `ssh -N -L 8080:127.0.0.1:8080 devops-lab`; không mở 
 
 Image ghim .NET SDK/runtime patches đã kiểm tra theo official tags ngày 2026-11-23; refresh trước rebuild release. Compose giới hạn RAM 192 MiB, CPU 0.50, PIDs 64, filesystem read-only, `/tmp` 16 MiB, bỏ toàn bộ capabilities, `no-new-privileges`, và graceful stop 15 giây. Không dùng `docker compose down -v`; service không tạo named volume.
 
-Rollback container là dừng đúng Compose project và xóa container/network của project. Không gỡ Docker Engine trong app rollback.
+Rollback container là dừng đúng Compose project và xóa container/network do project tạo; kiểm tra lại Docker-managed state vì `compose down` không restore toàn bộ firewall/sysctl. Không gỡ Docker Engine trong app rollback.
 
 ## Verification
 
