@@ -14,6 +14,8 @@ CLEANUP_FAILED=0
 fail() { printf 'FAIL: %s\n' "$1" >&2; exit 1; }
 pass() { printf 'PASS: %s\n' "$1"; }
 
+# ShellCheck cannot trace this callback because it is reached through the EXIT trap.
+# shellcheck disable=SC2317
 cleanup() {
   local result=$? watchdog_state=not-created
   trap - EXIT
